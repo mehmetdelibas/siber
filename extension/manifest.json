@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "MailGuard AI — Yerel Phishing Dedektörü",
+  "version": "1.1.0",
+  "description": "Sıfır sunucu bağımlılığıyla tarayıcı içinde TF-IDF + LinearSVC çalıştırır ve kullanıcı geri bildirimi toplar.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://mail.google.com/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "MailGuard AI Analiz"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://mail.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
