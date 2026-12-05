@@ -48,7 +48,7 @@ def extract_linear_weights(clf, word_feature_count: int):
     raise ValueError(f"Desteklenmeyen siniflandirici tipi: {type(clf).__name__}")
 
 
-def export_pipeline(max_exported_features: int = 20000):
+def export_pipeline(max_exported_features: int = 40000):
     if not MODEL_PATH.exists():
         raise FileNotFoundError(f"{MODEL_PATH} bulunamadı. Önce `python src/train.py` çalıştırmalısın.")
 

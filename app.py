@@ -1,14 +1,18 @@
+from datetime import datetime
 import email
 from email.header import decode_header
 import html
+import json
 import math
 from pathlib import Path
 import re
+import uuid
 import joblib
 import streamlit as st
 
-st.set_page_config(page_title="MailGuard — Phishing Inbox", layout="wide")
+st.set_page_config(page_title="BitPhishder — Phishing Inbox", layout="wide")
 MODEL_PATH = Path("models/phishing_pipeline.pkl")
+FEEDBACK_DIR = Path("data/feedback")
 
 if "mails" not in st.session_state:
     st.session_state.mails = []
@@ -37,12 +41,9 @@ def clean_text_for_model(text: str) -> str:
     if not text:
         return ""
     text = html.unescape(text)
-    # Style/script bloklari ve HTML etiketlerini temizle
     text = re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", text, flags=re.DOTALL | re.IGNORECASE)
     text = re.sub(r"<[^>]+>", " ", text)
-    # Uzun takip linklerini tek belirtece indirge (URL gurultusunu onler)
     text = re.sub(r"https?://\S+|www\.\S+", " URL ", text)
-    # Fazla bosluklari duzenle
     text = re.sub(r"\s+", " ", text).strip()
     return text
 
@@ -104,8 +105,29 @@ def parse_eml_bytes(raw_bytes: bytes):
     return sender, subject, body_text.strip()
 
 
-st.title("MailGuard — Yapay Zeka Destekli Gelen Kutusu")
-st.caption("Model: TF-IDF (1-2 gram) + LinearSVC | 164.501 tekil e-posta ile eğitildi")
+def save_feedback_json(mail_item: dict, label: int, pred: int, proba: float) -> Path:
+    FEEDBACK_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    out_file = FEEDBACK_DIR / f"feedback_{stamp}.json"
+    record = {
+        "id": str(uuid.uuid4()),
+        "source": mail_item.get("provider", "Yerel Arayüz"),
+        "sender": mail_item.get("sender", ""),
+        "subject": mail_item.get("subject", ""),
+        "body": mail_item.get("body", ""),
+        "label": int(label),  # 0 = Safe, 1 = Phishing
+        "label_name": "safe" if int(label) == 0 else "phishing",
+        "model_pred": int(pred),
+        "model_proba": round(float(proba), 4),
+        "created_at": datetime.now().isoformat(),
+    }
+    with out_file.open("w", encoding="utf-8") as f:
+        json.dump([record], f, ensure_ascii=False, indent=2)
+    return out_file
+
+
+st.title("BitPhishder — Yapay Zeka Destekli Gelen Kutusu")
+st.caption("Yerel Pipeline (`phishing_pipeline.pkl`) | Gmail, Outlook, Hotmail, Okul Maili ve .eml Destekli")
 
 if not MODEL_PATH.exists():
     st.error("`models/phishing_pipeline.pkl` bulunamadı. Önce `python src/train.py` çalıştır.")
@@ -113,10 +135,14 @@ if not MODEL_PATH.exists():
 
 model = load_model()
 
-with st.expander("Yeni E-posta Yapıştır veya .eml Dosyası Yükle", expanded=True):
+with st.expander("Yeni E-posta Yapıştır (Gmail / Outlook / Hotmail / Okul Maili) veya .eml Yükle", expanded=True):
     col_left, col_right = st.columns([2, 1])
 
     with col_right:
+        provider_choice = st.selectbox(
+            "E-posta Kaynağı",
+            ["Gmail", "Outlook / Hotmail", "Okul / Öğrenci Maili (.edu / kurumsal)", ".eml Dosyası / Diğer"]
+        )
         uploaded_eml = st.file_uploader(".eml dosyası yükle", type=["eml"])
         default_sender = ""
         default_subject = ""
@@ -125,7 +151,7 @@ with st.expander("Yeni E-posta Yapıştır veya .eml Dosyası Yükle", expanded=
             default_sender, default_subject, default_body = parse_eml_bytes(uploaded_eml.getvalue())
 
     with col_left:
-        in_sender = st.text_input("Gönderen", value=default_sender, placeholder="ornek@domain.com")
+        in_sender = st.text_input("Gönderen", value=default_sender, placeholder="ornek@ogr.beun.edu.tr / ornek@outlook.com")
         in_subject = st.text_input("Konu", value=default_subject, placeholder="E-posta konusu")
         in_body = st.text_area("E-posta İçeriği", value=default_body, height=130, placeholder="E-posta metnini buraya yapıştırın...")
 
@@ -145,6 +171,7 @@ with st.expander("Yeni E-posta Yapıştır veya .eml Dosyası Yükle", expanded=
             new_id = (max(m["id"] for m in st.session_state.mails) + 1) if st.session_state.mails else 1
             st.session_state.mails.insert(0, {
                 "id": new_id,
+                "provider": provider_choice,
                 "sender": in_sender.strip() or "unknown@sender.com",
                 "subject": in_subject.strip() or "(Konu Yok)",
                 "body": in_body.strip()
@@ -153,7 +180,7 @@ with st.expander("Yeni E-posta Yapıştır veya .eml Dosyası Yükle", expanded=
             st.rerun()
 
 if not st.session_state.mails:
-    st.info("Gelen kutusu şu an boş. Yukarıdan bir `.eml` dosyası yükleyin veya e-posta içeriği yapıştırıp **Analiz Et ve Ekle** butonuna basın.")
+    st.info("Gelen kutusu şu an boş. Herhangi bir e-posta sağlayıcısından içerik yapıştırın, `.eml` yükleyin ve **Analiz Et ve Ekle** butonuna basın.")
     st.stop()
 
 inbox_col, detail_col = st.columns([1.15, 1.85])
@@ -163,13 +190,13 @@ with inbox_col:
     for mail_item in st.session_state.mails:
         pred, proba = predict_mail(model, mail_item["sender"], mail_item["subject"], mail_item["body"])
         status_tag = "PHISHING" if pred == 1 else "SAFE"
-        btn_text = f"[{status_tag} %{proba * 100:.0f}] {mail_item['subject']}\n{mail_item['sender']}"
+        btn_text = f"[{status_tag} %{proba * 100:.0f}] {mail_item['subject']}\n{mail_item.get('provider', '')} • {mail_item['sender']}"
         if st.button(btn_text, key=f"mail_{mail_item['id']}", use_container_width=True):
             st.session_state.selected_id = mail_item["id"]
             st.rerun()
 
 with detail_col:
-    st.subheader("E-posta Detayı ve Risk Analizi")
+    st.subheader("E-posta Detayı, Risk Analizi ve Geri Bildirim")
     selected = next(
         (m for m in st.session_state.mails if m["id"] == st.session_state.selected_id),
         st.session_state.mails[0]
@@ -182,7 +209,18 @@ with detail_col:
         st.success(f"Güvenli E-posta (Safe) — Phishing Olasılığı: %{proba * 100:.1f}")
 
     st.progress(min(max(proba, 0.0), 1.0))
-    st.markdown(f"**Gönderen:** `{selected['sender']}`")
+    st.markdown(f"**Kaynak:** `{selected.get('provider', 'Yerel')}` | **Gönderen:** `{selected['sender']}`")
     st.markdown(f"**Konu:** {selected['subject']}")
+
+    fb_col1, fb_col2 = st.columns(2)
+    with fb_col1:
+        if st.button("✅ Güvenli (Safe) Olarak Geri Bildirim Kaydet", use_container_width=True):
+            saved = save_feedback_json(selected, label=0, pred=pred, proba=proba)
+            st.toast(f"Geri bildirim kaydedildi: {saved.name}")
+    with fb_col2:
+        if st.button("⚠️ Phishing Olarak Geri Bildirim Kaydet", use_container_width=True):
+            saved = save_feedback_json(selected, label=1, pred=pred, proba=proba)
+            st.toast(f"Geri bildirim kaydedildi: {saved.name}")
+
     st.divider()
     st.text(selected["body"] if selected["body"] else "(Boş içerik)")

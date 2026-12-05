@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <title>MailGuard AI</title>
+  <title>BitPhishder AI</title>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -65,7 +65,7 @@
       background: #2563eb;
       color: white;
     }
-    #btnGmail {
+    #btnFetchMail {
       background: #334155;
       color: #e2e8f0;
     }
@@ -132,15 +132,15 @@
   </style>
 </head>
 <body>
-  <h1>MailGuard AI <span class="badge">Offline JS ML</span></h1>
-  <p class="sub">Tarayıcı içi TF-IDF + LinearSVC &amp; Geri Bildirim Kaydı</p>
+  <h1>BitPhishder AI <span class="badge">Offline JS ML</span></h1>
+  <p class="sub">Gmail, Outlook/Hotmail &amp; Okul Maili • Tarayıcı İçi ML</p>
 
-  <input type="text" id="sender" placeholder="Gönderen (örn: jobalerts-noreply@linkedin.com)" />
+  <input type="text" id="sender" placeholder="Gönderen (örn: ornek@ogr.beun.edu.tr / outlook.com)" />
   <input type="text" id="subject" placeholder="Konu" />
-  <textarea id="body" placeholder="E-posta içeriğini yapıştırın veya Gmail'den çekin..."></textarea>
+  <textarea id="body" placeholder="E-posta içeriğini yapıştırın veya açık mail sekmesinden çekin..."></textarea>
 
   <div class="btn-row">
-    <button id="btnGmail">Gmail'den Çek</button>
+    <button id="btnFetchMail">Maili Çek</button>
     <button id="btnAnalyze">Analiz Et</button>
   </div>
 

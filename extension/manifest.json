@@ -1,17 +1,31 @@
 {
   "manifest_version": 3,
-  "name": "MailGuard AI — Yerel Phishing Dedektörü",
-  "version": "1.1.0",
+  "name": "BitPhishder AI — Yerel Phishing Dedektörü",
+  "version": "1.2.0",
   "description": "Sıfır sunucu bağımlılığıyla tarayıcı içinde TF-IDF + LinearSVC çalıştırır ve kullanıcı geri bildirimi toplar.",
   "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["https://mail.google.com/*"],
+  "host_permissions": [
+    "https://mail.google.com/*",
+    "https://outlook.live.com/*",
+    "https://outlook.office.com/*",
+    "https://outlook.office365.com/*",
+    "https://stu.karaelmas.edu.tr/*",
+    "https://*/*"
+  ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "MailGuard AI Analiz"
+    "default_title": "BitPhishder AI Analiz"
   },
   "content_scripts": [
     {
-      "matches": ["https://mail.google.com/*"],
+      "matches": [
+        "https://mail.google.com/*",
+        "https://outlook.live.com/*",
+        "https://outlook.office.com/*",
+        "https://outlook.office365.com/*",
+        "https://stu.karaelmas.edu.tr/*",
+        "https://*/*"
+      ],
       "js": ["content.js"],
       "run_at": "document_idle"
     }

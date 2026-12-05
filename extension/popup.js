@@ -1,4 +1,4 @@
-const STORAGE_KEY = "mailguard_feedback_items";
+const STORAGE_KEY = "BitPhishder_feedback_items";
 
 let MODEL_DATA = null;
 let STOP_WORDS = new Set();
@@ -6,6 +6,7 @@ let LAST_PREDICTION = null;
 
 function showToast(msg, isError = false) {
   const el = document.getElementById("toast");
+  if (!el) return;
   el.style.color = isError ? "#fca5a5" : "#38bdf8";
   el.textContent = msg;
 }
@@ -140,7 +141,7 @@ async function saveFeedback(label) {
   const body = document.getElementById("body").value.trim();
 
   if (!sender && !subject && !body) {
-    showToast("Önce bir e-posta içeriği girin veya Gmail'den çekin.", true);
+    showToast("Önce bir e-posta içeriği girin veya açık mail sekmesinden çekin.", true);
     return;
   }
 
@@ -154,7 +155,7 @@ async function saveFeedback(label) {
     sender,
     subject,
     body,
-    label, // 0 = Safe (Güvenli), 1 = Phishing
+    label,
     label_name: label === 0 ? "safe" : "phishing",
     model_pred: LAST_PREDICTION ? (LAST_PREDICTION.isPhishing ? 1 : 0) : null,
     model_proba: LAST_PREDICTION ? Number(LAST_PREDICTION.proba.toFixed(4)) : null,
@@ -191,7 +192,7 @@ async function downloadFeedbackJson() {
   const dateStamp = new Date().toISOString().slice(0, 10);
   const timeStamp = new Date().toISOString().slice(11, 19).replace(/:/g, "-");
   a.href = url;
-  a.download = `mailguard_feedback_${dateStamp}_${timeStamp}.json`;
+  a.download = `BitPhishder_feedback_${dateStamp}_${timeStamp}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -208,19 +209,28 @@ async function clearFeedback() {
   showToast("Tüm geri bildirim kayıtları temizlendi.");
 }
 
-async function fetchFromActiveGmail() {
+async function fetchFromActiveMailTab(showNotFoundMsg = false) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab || !tab.url || !tab.url.includes("mail.google.com")) {
+  if (!tab || !tab.id || !tab.url || !/^https?:\/\//i.test(tab.url)) {
+    if (showNotFoundMsg) showToast("Aktif bir webmail sekmesi bulunamadı.", true);
     return;
   }
-  chrome.tabs.sendMessage(tab.id, { type: "GET_GMAIL_EMAIL" }, async (response) => {
-    if (chrome.runtime.lastError || !response || !response.found) return;
+
+  chrome.tabs.sendMessage(tab.id, { type: "GET_ACTIVE_EMAIL" }, async (response) => {
+    if (chrome.runtime.lastError || !response || !response.found) {
+      if (showNotFoundMsg) {
+        showToast("Açık e-posta metni okunamadı; metni yapıştırıp analiz edebilirsin.", true);
+      }
+      return;
+    }
+
     document.getElementById("sender").value = response.sender || "";
     document.getElementById("subject").value = response.subject || "";
     document.getElementById("body").value = response.body || "";
 
     const model = await loadModel();
     renderResult(predictLocal(response.sender, response.subject, response.body, model));
+    showToast(`İçerik çekildi (${response.provider || "Webmail"}).`);
   });
 }
 
@@ -232,7 +242,11 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
   renderResult(predictLocal(sender, subject, body, model));
 });
 
-document.getElementById("btnGmail").addEventListener("click", fetchFromActiveGmail);
+const btnFetch = document.getElementById("btnFetchMail") || document.getElementById("btnGmail");
+if (btnFetch) {
+  btnFetch.addEventListener("click", () => fetchFromActiveMailTab(true));
+}
+
 document.getElementById("btnMarkSafe").addEventListener("click", () => saveFeedback(0));
 document.getElementById("btnMarkPhishing").addEventListener("click", () => saveFeedback(1));
 document.getElementById("btnDownloadJson").addEventListener("click", downloadFeedbackJson);
@@ -241,5 +255,5 @@ document.getElementById("btnClearFeedback").addEventListener("click", clearFeedb
 document.addEventListener("DOMContentLoaded", async () => {
   await refreshFeedbackUI();
   await loadModel();
-  await fetchFromActiveGmail();
+  await fetchFromActiveMailTab(false);
 });
