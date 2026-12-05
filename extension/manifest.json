@@ -1,20 +1,40 @@
 {
   "manifest_version": 3,
-  "name": "BitPhishder AI — Yerel Phishing Dedektörü",
-  "version": "1.2.0",
-  "description": "Sıfır sunucu bağımlılığıyla tarayıcı içinde TF-IDF + LinearSVC çalıştırır ve kullanıcı geri bildirimi toplar.",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "name": "BitPhishder — Yerel & Kurumsal Oltalama Dedektörü",
+  "version": "1.4.0",
+  "description": "Gmail, Outlook/Hotmail ve okul/şirket webmail sayfalarında oltalama analizi, kurumsal anlık bildirim ve geri bildirim toplama sağlar.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "notifications",
+    "alarms",
+    "tabs"
+  ],
   "host_permissions": [
     "https://mail.google.com/*",
     "https://outlook.live.com/*",
     "https://outlook.office.com/*",
     "https://outlook.office365.com/*",
     "https://stu.karaelmas.edu.tr/*",
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*",
     "https://*/*"
   ],
+  "icons": {
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "BitPhishder AI Analiz"
+    "default_title": "BitPhishder Analiz",
+    "default_icon": {
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "content_scripts": [
     {

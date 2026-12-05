@@ -1,0 +1,14 @@
+[
+  {
+    "id": "4bbc4bb4-df75-41f6-8feb-be44c7b8e938",
+    "source": "Outlook",
+    "sender": "security@account-verify-support.com",
+    "subject": "Urgent: Your account will be suspended in 24 hours",
+    "body": "Click here immediately to verify your password and billing details: http://suspicious-login-check.xyz/login",
+    "label": 1,
+    "label_name": "phishing",
+    "model_pred": 1,
+    "model_proba": 0.99,
+    "created_at": "2026-12-05T22:04:27.859439"
+  }
+]

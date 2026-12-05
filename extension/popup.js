@@ -1,8 +1,15 @@
 const STORAGE_KEY = "BitPhishder_feedback_items";
+const SETTINGS_KEY = "bitphishder_server_settings";
 
-let MODEL_DATA = null;
-let STOP_WORDS = new Set();
+const DEFAULT_SETTINGS = {
+  serverUrl: "http://127.0.0.1:8000",
+  apiKey: "bitphishder-local-key",
+  recipientEmail: ""
+};
+
 let LAST_PREDICTION = null;
+let LAST_PROVIDER = "Chrome Eklentisi";
+let LAST_MAIL_URL = null;
 
 function showToast(msg, isError = false) {
   const el = document.getElementById("toast");
@@ -11,85 +18,50 @@ function showToast(msg, isError = false) {
   el.textContent = msg;
 }
 
+function setServerStatus(msg, isError = false) {
+  const el = document.getElementById("serverStatus");
+  if (!el) return;
+  el.style.color = isError ? "#fca5a5" : "#86efac";
+  el.textContent = msg;
+}
+
+async function loadServerSettings() {
+  const res = await chrome.storage.local.get([SETTINGS_KEY]);
+  const raw = res[SETTINGS_KEY] || {};
+  const settings = {
+    serverUrl: (raw.serverUrl || DEFAULT_SETTINGS.serverUrl).replace(/\/+$/, ""),
+    apiKey: raw.apiKey || DEFAULT_SETTINGS.apiKey,
+    recipientEmail: (raw.recipientEmail || "").trim()
+  };
+  document.getElementById("serverUrl").value = settings.serverUrl;
+  document.getElementById("apiKey").value = settings.apiKey;
+  document.getElementById("recipientEmail").value = settings.recipientEmail;
+  return settings;
+}
+
+function readServerSettingsInputs() {
+  const rawUrl = document.getElementById("serverUrl").value.trim() || DEFAULT_SETTINGS.serverUrl;
+  return {
+    serverUrl: rawUrl.replace(/\/+$/, ""),
+    apiKey: document.getElementById("apiKey").value.trim() || DEFAULT_SETTINGS.apiKey,
+    recipientEmail: document.getElementById("recipientEmail").value.trim()
+  };
+}
+
+async function saveServerSettings() {
+  const settings = readServerSettingsInputs();
+  await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+  setServerStatus("Kaydedildi");
+  showToast("Kurumsal sunucu ayarları kaydedildi.");
+  return settings;
+}
+
 async function loadModel() {
-  if (MODEL_DATA) return MODEL_DATA;
-  const url = chrome.runtime.getURL("model_weights.json");
-  const res = await fetch(url);
-  MODEL_DATA = await res.json();
-  STOP_WORDS = new Set(MODEL_DATA.stop_words || []);
-  return MODEL_DATA;
-}
-
-function cleanText(text) {
-  if (!text) return "";
-  return text
-    .replace(/<[^>]+>/g, " ")
-    .replace(/https?:\/\/\S+|www\.\S+/gi, " URL ")
-    .toLowerCase();
-}
-
-function tokenize(text) {
-  const matches = text.match(/[\p{L}\p{N}_]{2,}/gu) || [];
-  return matches.filter((tok) => !STOP_WORDS.has(tok));
-}
-
-function extractNgrams(tokens, maxN) {
-  const ngrams = [];
-  for (let i = 0; i < tokens.length; i++) {
-    ngrams.push(tokens[i]);
-    if (maxN >= 2 && i + 1 < tokens.length) {
-      ngrams.push(`${tokens[i]} ${tokens[i + 1]}`);
-    }
-  }
-  return ngrams;
+  return window.BitPhishderML.loadModel();
 }
 
 function predictLocal(sender, subject, body, model) {
-  const rawCombined = `${sender} ${subject} ${body}`;
-  const cleaned = cleanText(rawCombined);
-  const tokens = tokenize(cleaned);
-  const maxN = (model.meta && model.meta.ngram_range && model.meta.ngram_range[1]) || 2;
-  const sublinearTf = Boolean(model.meta && model.meta.sublinear_tf);
-  const terms = extractNgrams(tokens, maxN);
-
-  const tfMap = new Map();
-  for (const term of terms) {
-    if (Object.prototype.hasOwnProperty.call(model.weights, term)) {
-      tfMap.set(term, (tfMap.get(term) || 0) + 1);
-    }
-  }
-
-  let normSq = 0;
-  const tfidfEntries = [];
-
-  for (const [term, count] of tfMap.entries()) {
-    const [idf, coef] = model.weights[term];
-    const tf = sublinearTf ? 1 + Math.log(count) : count;
-    const tfidf = tf * idf;
-    normSq += tfidf * tfidf;
-    tfidfEntries.push({ term, tfidf, coef });
-  }
-
-  const l2Norm = Math.sqrt(normSq) || 1.0;
-
-  let margin = model.intercept;
-  const contributions = [];
-
-  for (const item of tfidfEntries) {
-    const normalizedVal = item.tfidf / l2Norm;
-    const contrib = normalizedVal * item.coef;
-    margin += contrib;
-    contributions.push({ term: item.term, contrib });
-  }
-
-  const clamped = Math.max(Math.min(margin, 20), -20);
-  const proba = 1.0 / (1.0 + Math.exp(-clamped));
-  const isPhishing = margin > 0;
-
-  contributions.sort((a, b) => Math.abs(b.contrib) - Math.abs(a.contrib));
-  const topReasons = contributions.slice(0, 4).map((c) => c.term);
-
-  return { isPhishing, proba, margin, topReasons };
+  return window.BitPhishderML.predictLocal(sender, subject, body, model);
 }
 
 function renderResult(res) {
@@ -102,13 +74,19 @@ function renderResult(res) {
   box.style.display = "block";
   box.className = `result-box ${res.isPhishing ? "phishing" : "safe"}`;
   title.textContent = res.isPhishing
-    ? "⚠️ Kimlik Avı (Phishing) Riski!"
-    : "✅ Güvenli E-posta (Safe)";
-  score.textContent = `Risk Olasılığı: %${(res.proba * 100).toFixed(1)} (Marj: ${res.margin.toFixed(2)})`;
+    ? `⚠️ Kimlik Avı (Phishing) Riski! [${res.source || "ML"}]`
+    : `✅ Güvenli E-posta (Safe) [${res.source || "ML"}]`;
+
+  if (typeof res.margin === "number") {
+    score.textContent = `Risk Olasılığı: %${(res.proba * 100).toFixed(1)} (Marj: ${res.margin.toFixed(2)})`;
+  } else {
+    score.textContent = `Sunucu Risk Skoru: %${(res.proba * 100).toFixed(1)}`;
+  }
+
   tokensDiv.textContent =
-    res.topReasons.length > 0
+    res.topReasons && res.topReasons.length > 0
       ? `Etkili kelimeler: ${res.topReasons.join(", ")}`
-      : "Belirgin risk anahtar kelimesi bulunamadı.";
+      : res.detail || "Belirgin risk anahtar kelimesi bulunamadı.";
 }
 
 function getFeedbackList() {
@@ -133,6 +111,32 @@ async function refreshFeedbackUI() {
   document.getElementById("feedbackCount").textContent = `Kayıtlı geri bildirim: ${items.length}`;
   document.getElementById("feedbackBreakdown").textContent =
     `Güvenli: ${safeCount} | Phishing: ${phishingCount}`;
+}
+
+async function sendFeedbackToServer(record) {
+  try {
+    const settings = readServerSettingsInputs();
+    const resp = await fetch(`${settings.serverUrl}/api/v1/feedback`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-Key": settings.apiKey
+      },
+      body: JSON.stringify({
+        sender: record.sender,
+        subject: record.subject,
+        body: record.body,
+        label: record.label,
+        provider: LAST_PROVIDER || "Chrome Eklentisi",
+        recipient: settings.recipientEmail || null,
+        model_pred: record.model_pred,
+        model_proba: record.model_proba
+      })
+    });
+    return resp.ok;
+  } catch (_) {
+    return false;
+  }
 }
 
 async function saveFeedback(label) {
@@ -164,15 +168,19 @@ async function saveFeedback(label) {
 
   if (existingIdx >= 0) {
     items[existingIdx] = record;
-    await setFeedbackList(items);
-    showToast(`Mevcut kayıt "${record.label_name}" olarak güncellendi.`);
   } else {
     items.push(record);
-    await setFeedbackList(items);
-    showToast(label === 0 ? "E-posta Güvenli (Safe) olarak kaydedildi." : "E-posta Phishing olarak kaydedildi.");
   }
-
+  await setFeedbackList(items);
   await refreshFeedbackUI();
+
+  const synced = await sendFeedbackToServer(record);
+  const labelText = label === 0 ? "Güvenli (Safe)" : "Phishing";
+  showToast(
+    synced
+      ? `${labelText} kaydı yerelde saklandı ve sunucuya gönderildi.`
+      : `${labelText} kaydı yerelde saklandı (sunucuya ulaşılamadı).`
+  );
 }
 
 async function downloadFeedbackJson() {
@@ -216,6 +224,8 @@ async function fetchFromActiveMailTab(showNotFoundMsg = false) {
     return;
   }
 
+  LAST_MAIL_URL = tab.url;
+
   chrome.tabs.sendMessage(tab.id, { type: "GET_ACTIVE_EMAIL" }, async (response) => {
     if (chrome.runtime.lastError || !response || !response.found) {
       if (showNotFoundMsg) {
@@ -224,14 +234,104 @@ async function fetchFromActiveMailTab(showNotFoundMsg = false) {
       return;
     }
 
+    LAST_PROVIDER = response.provider || "Webmail";
     document.getElementById("sender").value = response.sender || "";
     document.getElementById("subject").value = response.subject || "";
     document.getElementById("body").value = response.body || "";
 
     const model = await loadModel();
     renderResult(predictLocal(response.sender, response.subject, response.body, model));
-    showToast(`İçerik çekildi (${response.provider || "Webmail"}).`);
+    showToast(`İçerik çekildi (${LAST_PROVIDER}).`);
   });
+}
+
+async function testServerHealthAndAlerts() {
+  const settings = await saveServerSettings();
+  try {
+    const resp = await fetch(`${settings.serverUrl}/health`, {
+      headers: { "X-API-Key": settings.apiKey }
+    });
+    if (!resp.ok) {
+      setServerStatus(`Hata HTTP ${resp.status}`, true);
+      showToast(`Sunucu doğrulama hatası (HTTP ${resp.status}). API Key'i kontrol edin.`, true);
+      return;
+    }
+    const data = await resp.json();
+    setServerStatus(data.model_loaded ? "Bağlı • Model OK" : "Model Yüklenmedi", !data.model_loaded);
+    chrome.runtime.sendMessage({ type: "POLL_ALERTS_NOW" }, (pollRes) => {
+      const alertInfo =
+        pollRes && pollRes.ok ? `Uyarı kontrolü tamamlandı (${pollRes.count || 0} yeni).` : "";
+      showToast(`Sunucu bağlantısı başarılı. ${alertInfo}`.trim());
+    });
+  } catch (_) {
+    setServerStatus("Bağlantı Yok", true);
+    showToast("Kurumsal sunucuya ulaşılamadı. Uvicorn çalışıyor mu?", true);
+  }
+}
+
+async function sendCurrentMailToServer() {
+  const settings = await saveServerSettings();
+  let sender = document.getElementById("sender").value.trim();
+  let subject = document.getElementById("subject").value.trim();
+  let body = document.getElementById("body").value.trim();
+  let isSyntheticTest = false;
+
+  if (!sender && !subject && !body) {
+    sender = "security@account-verify-support.com";
+    subject = "Urgent: Verify your corporate account password now";
+    body = "Your mailbox will be suspended in 24 hours. Click http://verify-login-alert.xyz to confirm credentials.";
+    document.getElementById("sender").value = sender;
+    document.getElementById("subject").value = subject;
+    document.getElementById("body").value = body;
+    isSyntheticTest = true;
+  }
+
+  try {
+    const resp = await fetch(`${settings.serverUrl}/api/v1/analyze`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-Key": settings.apiKey
+      },
+      body: JSON.stringify({
+        sender,
+        subject,
+        body,
+        provider: LAST_PROVIDER || "Kurumsal Test",
+        recipient: settings.recipientEmail || null,
+        message_id: isSyntheticTest ? `ext-test-${Date.now()}` : null,
+        mail_url: LAST_MAIL_URL
+      })
+    });
+
+    if (!resp.ok) {
+      setServerStatus(`Hata HTTP ${resp.status}`, true);
+      showToast(`Sunucu analizi başarısız (HTTP ${resp.status}).`, true);
+      return;
+    }
+
+    const data = await resp.json();
+    setServerStatus("Bağlı • Analiz OK");
+    renderResult({
+      isPhishing: Boolean(data.is_phishing),
+      proba: Number(data.probability ?? (data.risk_score || 0) / 100),
+      topReasons: [],
+      source: "Kurumsal API",
+      detail: data.is_phishing
+        ? `Uyarı kuyruğuna eklendi (#${data.alert_id || "-"}) → ${data.target_url || ""}`
+        : "Sunucu modeli e-postayı güvenli buldu."
+    });
+
+    if (data.is_phishing) {
+      chrome.runtime.sendMessage({ type: "POLL_ALERTS_NOW" });
+      showToast("Phishing tespit edildi! Masaüstü bildirimi tetikleniyor.");
+    } else {
+      showToast("Sunucu analizi tamamlandı (Safe).");
+    }
+  } catch (_) {
+    setServerStatus("Bağlantı Yok", true);
+    showToast("Sunucuya gönderilemedi; sunucu çalışmıyor olabilir.", true);
+  }
 }
 
 document.getElementById("btnAnalyze").addEventListener("click", async () => {
@@ -247,12 +347,16 @@ if (btnFetch) {
   btnFetch.addEventListener("click", () => fetchFromActiveMailTab(true));
 }
 
+document.getElementById("btnSendServer").addEventListener("click", sendCurrentMailToServer);
+document.getElementById("btnSaveServer").addEventListener("click", saveServerSettings);
+document.getElementById("btnTestHealth").addEventListener("click", testServerHealthAndAlerts);
 document.getElementById("btnMarkSafe").addEventListener("click", () => saveFeedback(0));
 document.getElementById("btnMarkPhishing").addEventListener("click", () => saveFeedback(1));
 document.getElementById("btnDownloadJson").addEventListener("click", downloadFeedbackJson);
 document.getElementById("btnClearFeedback").addEventListener("click", clearFeedback);
 
 document.addEventListener("DOMContentLoaded", async () => {
+  await loadServerSettings();
   await refreshFeedbackUI();
   await loadModel();
   await fetchFromActiveMailTab(false);

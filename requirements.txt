@@ -1,0 +1,13 @@
+# Yerel eğitim ve çıkarım (Streamlit + Scikit-Learn)
+joblib>=1.3.0
+numpy>=1.26.0
+pandas>=2.1.0
+scikit-learn>=1.4.0
+scipy>=1.11.0
+streamlit>=1.35.0
+
+# Kurumsal Backend API ve Posta Bağlayıcıları
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.7.0
+requests>=2.31.0

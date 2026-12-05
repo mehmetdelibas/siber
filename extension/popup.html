@@ -6,7 +6,7 @@
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      width: 375px;
+      width: 390px;
       margin: 0;
       padding: 14px;
       background: #0f172a;
@@ -44,7 +44,7 @@
       margin-bottom: 8px;
     }
     textarea {
-      height: 85px;
+      height: 80px;
       resize: vertical;
     }
     .btn-row {
@@ -69,6 +69,10 @@
       background: #334155;
       color: #e2e8f0;
     }
+    #btnSendServer {
+      background: #7c3aed;
+      color: white;
+    }
     #btnMarkSafe {
       background: #15803d;
       color: #f0fdf4;
@@ -86,6 +90,14 @@
       color: #94a3b8;
       border: 1px solid #334155;
       flex: 0.55;
+    }
+    #btnSaveServer {
+      background: #0f766e;
+      color: #f0fdfa;
+    }
+    #btnTestHealth {
+      background: #334155;
+      color: #e2e8f0;
     }
     .result-box {
       padding: 10px;
@@ -109,12 +121,21 @@
       font-size: 11px;
       color: #cbd5e1;
     }
-    .feedback-bar {
+    .panel {
       background: #1e293b;
       border: 1px solid #334155;
       border-radius: 8px;
       padding: 8px 10px;
       margin-top: 8px;
+    }
+    .panel-header {
+      font-size: 11px;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
     .feedback-status {
       font-size: 11px;
@@ -129,11 +150,22 @@
       min-height: 15px;
       margin-top: 4px;
     }
+    .server-input {
+      background: #0f172a;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+      padding: 6px 8px;
+    }
+    .status-pill {
+      font-size: 10px;
+      color: #94a3b8;
+      font-weight: 500;
+    }
   </style>
 </head>
 <body>
-  <h1>BitPhishder AI <span class="badge">Offline JS ML</span></h1>
-  <p class="sub">Gmail, Outlook/Hotmail &amp; Okul Maili • Tarayıcı İçi ML</p>
+  <h1>BitPhishder AI <span class="badge">Offline + Kurumsal</span></h1>
+  <p class="sub">Gmail, Outlook/Hotmail &amp; Okul/Şirket Maili • Anlık Koruma</p>
 
   <input type="text" id="sender" placeholder="Gönderen (örn: ornek@ogr.beun.edu.tr / outlook.com)" />
   <input type="text" id="subject" placeholder="Konu" />
@@ -141,7 +173,8 @@
 
   <div class="btn-row">
     <button id="btnFetchMail">Maili Çek</button>
-    <button id="btnAnalyze">Analiz Et</button>
+    <button id="btnAnalyze">Yerel Analiz</button>
+    <button id="btnSendServer">Sunucuya Gönder / Test Et</button>
   </div>
 
   <div id="result" class="result-box">
@@ -150,7 +183,21 @@
     <div id="topTokens" class="tokens"></div>
   </div>
 
-  <div class="feedback-bar">
+  <div class="panel">
+    <div class="panel-header">
+      <span>Kurumsal Sunucu Ayarları</span>
+      <span id="serverStatus" class="status-pill">Hazır</span>
+    </div>
+    <input type="text" id="serverUrl" class="server-input" placeholder="Sunucu URL (örn: http://127.0.0.1:8000)" />
+    <input type="password" id="apiKey" class="server-input" placeholder="X-API-Key (örn: bitphishder-local-key)" />
+    <input type="email" id="recipientEmail" class="server-input" placeholder="Çalışan E-postası (opsiyonel filtre: ad@sirket.com)" />
+    <div class="btn-row" style="margin-bottom: 0;">
+      <button id="btnSaveServer">Ayarları Kaydet</button>
+      <button id="btnTestHealth">Bağlantı &amp; Uyarı Test</button>
+    </div>
+  </div>
+
+  <div class="panel">
     <div class="feedback-status">
       <span id="feedbackCount">Kayıtlı geri bildirim: 0</span>
       <span id="feedbackBreakdown" style="color: #94a3b8;">Güvenli: 0 | Phishing: 0</span>
@@ -166,6 +213,7 @@
     <div id="toast" class="toast"></div>
   </div>
 
+  <script src="ml_engine.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
