@@ -22,13 +22,21 @@ MODEL_DIR.mkdir(exist_ok=True)
 # Kullanici geri bildirimlerinin egitim setindeki agirlik carpani (data leakage onlemek icin sadece X_train'e uygulanir)
 FEEDBACK_REPEAT = 5
 
+KATEGORI_MAP = {
+    "oltalama": 1,
+    "phishing": 1,
+    "guvenilir": 0,
+    "güvenilir": 0,
+    "safe": 0,
+}
+
 
 def extract_text(df: pd.DataFrame) -> pd.Series:
     if "text_combined" in df.columns:
         return df["text_combined"].fillna("").astype(str).str.strip()
 
     parts = []
-    for col in ["sender", "subject", "body", "urls"]:
+    for col in ["sender", "subject", "body", "urls", "konu", "icerik"]:
         if col in df.columns:
             parts.append(df[col].fillna("").astype(str))
 
@@ -39,6 +47,17 @@ def extract_text(df: pd.DataFrame) -> pd.Series:
     for p in parts[1:]:
         combined = combined + " " + p
     return combined.str.strip()
+
+
+def extract_labels(df: pd.DataFrame) -> pd.Series:
+    if "label" in df.columns:
+        return pd.to_numeric(df["label"], errors="coerce")
+
+    if "kategori" in df.columns:
+        normalized = df["kategori"].fillna("").astype(str).str.strip().str.lower()
+        return normalized.map(KATEGORI_MAP)
+
+    return pd.Series([float("nan")] * len(df), index=df.index)
 
 
 def clean_text(text: str) -> str:
@@ -83,12 +102,12 @@ def load_csv_datasets() -> pd.DataFrame:
     frames = []
     for csv_path in sorted(DATA_DIR.rglob("*.csv")):
         df = pd.read_csv(csv_path, low_memory=False)
-        if "label" not in df.columns:
-            print(f"Atlandi (label kolonu yok): {csv_path.name}")
+        labels = extract_labels(df)
+        if labels.isna().all():
+            print(f"Atlandi (etiket kolonu bulunamadi): {csv_path.name}")
             continue
 
         texts = extract_text(df).map(clean_text)
-        labels = pd.to_numeric(df["label"], errors="coerce")
 
         temp = pd.DataFrame({
             "source_file": csv_path.name,
